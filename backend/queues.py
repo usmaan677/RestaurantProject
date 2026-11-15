@@ -142,8 +142,7 @@ def add_queue_entry(service_id: int, email: str, priority: int):
 
 
 def finish_queue_entry(service_id: int, new_status: str, email: str | None = None):
-    # Marks one waiting person as 'served' or 'canceled'. With no email it takes the
-    # first person in line. The row stays in the table so there is a record of it.
+    # Marks one waiting person as 'served' or 'canceled'.
     with database.connection_scope() as connection:
         with connection.cursor() as cursor:
             lock_service_queues(cursor, service_id)
@@ -159,10 +158,21 @@ def finish_queue_entry(service_id: int, new_status: str, email: str | None = Non
             if entry is None:
                 return None
 
-            cursor.execute(
-                "UPDATE queue_entries SET status = %s WHERE id = %s",
-                (new_status, entry["id"]),
-            )
+            if new_status == "served":
+                cursor.execute(
+                    """
+                    UPDATE queue_entries
+                    SET status = %s, served_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                    """,
+                    (new_status, entry["id"]),
+                )
+            else:
+                cursor.execute(
+                    "UPDATE queue_entries SET status = %s WHERE id = %s",
+                    (new_status, entry["id"]),
+                )
+
             renumber_waiting_entries(cursor, service_id)
             return entry
 

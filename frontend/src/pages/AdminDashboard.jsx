@@ -48,12 +48,28 @@ function AdminDashboard() {
       <h1 className="text-3xl font-bold">Admin Dashboard</h1>
       <p className="mt-2">Location: Downtown Houston</p>
 
-      <a
-        href="/admin-queue"
-        className="mt-4 inline-block border border-slate-300 px-3 py-2"
-      >
-        Manage Queues
-      </a>
+      <div className="mt-4 flex gap-3">
+        <a
+          href="/admin-queue"
+          className="inline-block border border-slate-300 px-3 py-2 hover:bg-slate-200"
+        >
+          Manage Queues
+        </a>
+
+        <a
+          href="/admin/services"
+          className="inline-block border border-slate-300 px-3 py-2 hover:bg-slate-200"
+        >
+          Manage Services
+        </a>
+
+        <a
+          href="/admin/reports"
+          className="inline-block border border-slate-300 px-3 py-2 hover:bg-slate-200"
+        >
+          View Reports
+        </a>
+      </div>
 
       <div className="mt-6">
         <h2 className="text-xl font-semibold">Services</h2>

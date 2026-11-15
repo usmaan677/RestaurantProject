@@ -9,6 +9,8 @@ import History from './pages/History'
 import AdminQueue from './pages/AdminQueue'
 import AdminDashboard from './pages/AdminDashboard'
 import ServiceManagement from './pages/ServiceManagement'
+import Reports from './pages/Reports'
+
 
 function App() {
   return (
@@ -25,6 +27,7 @@ function App() {
           <Route path = "/admin-queue" element = {<AdminQueue/>}></Route>
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/admin/services" element={<ServiceManagement />} />
+          <Route path="/admin/reports" element={<Reports />} />
           <Route path="*" element={<h1 className="text-2xl">Page not found</h1>} />
         </Routes>
       </main>

@@ -106,6 +106,22 @@ def update_service(service_id: int, service_data: ServiceUpdate):
             )
 
             return cursor.fetchone()
+        
+def delete_service(service_id: int):
+    # Check whether the service exists.
+    service = get_service(service_id)
+
+    if service is None:
+        return False
+
+    with database.connection_scope() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM services WHERE id = %s",
+                (service_id,)
+            )
+
+    return True
 
 
 # ---------- 3. ROUTES (the URLs the frontend calls) ----------
@@ -163,3 +179,24 @@ def update_service_route(
         )
 
     return service
+
+@router.delete("/{service_id}")
+def delete_service_route(
+    service_id: int,
+    email: EmailStr
+):
+    if not auth.is_admin(str(email)):
+        raise HTTPException(
+            status_code=403,
+            detail="Administrator access required"
+        )
+
+    deleted = delete_service(service_id)
+
+    if not deleted:
+        raise HTTPException(
+            status_code=404,
+            detail="Service not found"
+        )
+
+    return {"message": "Service deleted successfully"}

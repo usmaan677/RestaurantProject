@@ -126,6 +126,38 @@ function ServiceManagement() {
     setShowForm(true)
   }
 
+
+  // Deletes a service after administrator confirmation
+  async function deleteService(service) {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete "${service.name}"?`
+    )
+
+    if (!confirmed) return
+
+    try {
+      setError('')
+
+      const response = await fetch(
+        `/api/services/${service.id}?email=${encodeURIComponent(user?.email)}`,
+        { method: 'DELETE' }
+      )
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        throw new Error(
+          result.detail || 'Could not delete service.'
+        )
+      }
+
+      await loadServices()
+
+    } catch (err) {
+    setError(err.message || 'Could not connect to the backend.')
+    }
+  }
+
   return (
     <div>
       <h1 className="text-3xl font-bold">Service Management</h1>
@@ -223,12 +255,21 @@ function ServiceManagement() {
               }
             </p>
 
-            <button
-              onClick={() => editService(service)}
-              className="mt-3 border border-slate-300 px-3 py-1"
-            >
-              Edit
-            </button>
+            <div className="mt-3 flex gap-2">
+              <button
+                onClick={() => editService(service)}
+                className="border border-slate-300 px-3 py-1 hover:bg-slate-100"
+              >
+                Edit
+              </button>
+
+              <button
+                onClick={() => deleteService(service)}
+                className="border border-red-300 px-3 py-1 text-red-600 hover:bg-red-50"
+              >
+                Delete
+              </button>
+            </div>
           </div>
         ))}
       </div>

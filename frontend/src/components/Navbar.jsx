@@ -104,6 +104,9 @@ function Navbar() {
                 <NavLink to="/admin-queue" className={dropdownLinkStyle} onClick={closeMenu}>
                   Admin Queue
                 </NavLink>
+                <NavLink to="/admin/reports" className={dropdownLinkStyle} onClick={closeMenu}>
+                  Reports
+                </NavLink>
               </div>
             )}
           </div>

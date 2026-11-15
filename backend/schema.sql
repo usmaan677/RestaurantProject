@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS queue_entries (
     position INT UNSIGNED NOT NULL,
     priority TINYINT UNSIGNED NOT NULL DEFAULT 1,
     joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    served_at TIMESTAMP NULL DEFAULT NULL,
     status VARCHAR(10) NOT NULL DEFAULT 'waiting',
     waiting_user_id BIGINT UNSIGNED
         GENERATED ALWAYS AS (IF(status = 'waiting', user_id, NULL)) STORED,
