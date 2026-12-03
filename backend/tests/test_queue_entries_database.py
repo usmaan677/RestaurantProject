@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from datetime import datetime, timedelta
 
 import pymysql
 import pytest
@@ -84,7 +85,11 @@ def test_position_and_status_come_from_the_database_order(monkeypatch):
         queues, "get_queue_for_service",
         lambda service_id: [entry(1, "first@test.com", 5), entry(2, "a@test.com", 3)],
     )
-    monkeypatch.setattr(queues, "calculate_wait", lambda service_id, position: position * 10)
+    monkeypatch.setattr(
+        queues,
+        "estimate_service_minutes",
+        lambda service_id: (10, "configured"),
+    )
 
     assert queues.get_position(4, "A@Test.com") == 2
     assert queues.is_user_in_queue(4, "a@test.com") is True
@@ -96,8 +101,59 @@ def test_position_and_status_come_from_the_database_order(monkeypatch):
         "priority": 3,
         "position": 2,
         "estimated_wait": 20,
+        "estimated_wait_basis": "configured",
     }
     assert queues.build_status(4, "nobody@test.com") is None
+
+
+def test_recent_service_completion_times_are_service_specific_and_bounded(monkeypatch):
+    connection = use_scripted_connection(
+        monkeypatch,
+        [[{"served_at": datetime(2026, 12, 3, 10, 0)}]],
+    )
+
+    assert queues.get_recent_service_completion_times(4) == [
+        datetime(2026, 12, 3, 10, 0)
+    ]
+
+    query, params = connection.queries[0]
+    assert "queues.service_id = %s" in query
+    assert "queue_entries.status = 'served'" in query
+    assert "ORDER BY queue_entries.served_at DESC" in query
+    assert params == (4, queues.RECENT_COMPLETION_LIMIT)
+
+
+def test_service_wait_estimate_uses_median_of_recent_completion_intervals(monkeypatch):
+    newest = datetime(2026, 12, 3, 10, 30)
+    # Persisted completion times yield 5- and 20-minute gaps; the median is rounded up.
+    monkeypatch.setattr(
+        queues,
+        "get_recent_service_completion_times",
+        lambda service_id: [
+            newest,
+            newest - timedelta(minutes=5),
+            newest - timedelta(minutes=25),
+        ],
+    )
+
+    assert queues.estimate_service_minutes(4) == (13, "historical")
+    assert queues.calculate_wait(4, 2, 13) == 26
+
+
+def test_service_wait_estimate_falls_back_until_enough_history(monkeypatch):
+    # One persisted completion is not enough to estimate a reliable service rate.
+    monkeypatch.setattr(
+        queues,
+        "get_recent_service_completion_times",
+        lambda service_id: [datetime(2026, 12, 3, 10, 0)],
+    )
+    monkeypatch.setattr(
+        queues.services,
+        "get_service",
+        lambda service_id: {"expected_duration": 12},
+    )
+
+    assert queues.estimate_service_minutes(4) == (12, "configured")
 
 
 # ---------- joining ----------

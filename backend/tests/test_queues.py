@@ -53,6 +53,27 @@ def test_join_queue_success():
     assert response.status_code == 200
     assert response.json()["position"] == 1
     assert response.json()["estimated_wait"] == 10
+    assert response.json()["estimated_wait_basis"] == "configured"
+
+
+def test_join_queue_returns_historical_wait_basis(monkeypatch):
+    service_id = create_test_service(expected_duration=20)
+    # A history-based rate should replace the configured duration and reach the API response.
+    monkeypatch.setattr(
+        queues,
+        "estimate_service_minutes",
+        lambda service_id: (8, "historical"),
+    )
+
+    response = client.post("/api/queues/join", json={
+        "email": "alice@gmail.com",
+        "service_id": service_id,
+        "priority": 3,
+    })
+
+    assert response.status_code == 200
+    assert response.json()["estimated_wait"] == 8
+    assert response.json()["estimated_wait_basis"] == "historical"
 
 
 def test_join_queue_adds_history_entry():
@@ -416,6 +437,10 @@ def test_admin_can_view_queue_in_priority_and_arrival_order():
     ]
     assert [entry["position"] for entry in response.json()] == [1, 2, 3]
     assert [entry["estimated_wait"] for entry in response.json()] == [10, 20, 30]
+    assert all(
+        entry["estimated_wait_basis"] == "configured"
+        for entry in response.json()
+    )
 
 
 def test_admin_queue_view_requires_admin():
