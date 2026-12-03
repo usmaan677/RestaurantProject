@@ -65,6 +65,9 @@ def use_fake_queue_entries(monkeypatch):
     fake_entries = []  # only people still waiting, like the real table query
     ids_used = []
 
+    # Fake-backed queue tests have no persisted history, so they exercise the configured fallback.
+    monkeypatch.setattr(queues, "get_recent_service_completion_times", lambda service_id: [])
+
     def get_queue_for_service(service_id):
         entries = [entry for entry in fake_entries if entry["service_id"] == service_id]
         return sorted(entries, key=lambda entry: (-entry["priority"], entry["id"]))
