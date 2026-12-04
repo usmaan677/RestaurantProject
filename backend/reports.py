@@ -1,5 +1,5 @@
 
-import csv
+import html
 import io
 from datetime import date
 from typing import Literal
@@ -7,6 +7,10 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import EmailStr
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import letter, landscape
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 import auth
 import database
@@ -211,7 +215,74 @@ def queue_statistics_report(
     return get_queue_statistics(date_from, date_to, service_id)
 
 
-# ---------- 4. CSV EXPORT ----------
+# ---------- 4. PDF EXPORT ----------
+
+REPORT_TITLES = {
+    "customers": "Customer Queue History",
+    "services": "Service Activity",
+    "statistics": "Queue Usage Statistics",
+}
+
+
+def format_cell(value):
+    # Turns one database value into the text shown in the PDF table.
+    if value is None:
+        return ""
+    if hasattr(value, "strftime"):  # dates and times
+        return value.strftime("%Y-%m-%d %H:%M")
+    if isinstance(value, float) or type(value).__name__ == "Decimal":
+        if value == int(value):
+            return str(int(value))  # whole numbers like counts: 3.0 -> "3"
+        return f"{float(value):.1f}"  # e.g. 2.09446 -> "2.1"
+    return str(value)
+
+
+def build_pdf(report_type, rows, date_from, date_to, service_id):
+    styles = getSampleStyleSheet()
+    small_text = styles["BodyText"]
+    small_text.fontSize = 8
+    small_text.leading = 10
+
+    # The title and the filters that were used, at the top of the page.
+    filters = (
+        f"From: {date_from or 'any'} | To: {date_to or 'any'} | "
+        f"Service ID: {service_id or 'all'} | Generated: {date.today()}"
+    )
+    page = [
+        Paragraph(f"QueueSmart Report: {REPORT_TITLES[report_type]}", styles["Title"]),
+        Paragraph(filters, styles["Normal"]),
+        Spacer(1, 12),
+    ]
+
+    if not rows:
+        page.append(Paragraph("No data for these filters.", styles["Normal"]))
+    else:
+        # First row is the column names, e.g. "users_served" -> "Users Served".
+        headers = [key.replace("_", " ").title() for key in rows[0].keys()]
+        table_data = [headers]
+        for row in rows:
+            # Paragraph lets long text (like descriptions) wrap inside its cell.
+            # html.escape stops characters like & or < from breaking the PDF.
+            table_data.append([
+                Paragraph(html.escape(format_cell(value)), small_text)
+                for value in row.values()
+            ])
+
+        table = Table(table_data, repeatRows=1)  # repeat the header on every page
+        table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1e293b")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTSIZE", (0, 0), (-1, 0), 8),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ]))
+        page.append(table)
+
+    # Landscape so wide reports fit across the page.
+    buffer = io.BytesIO()
+    SimpleDocTemplate(buffer, pagesize=landscape(letter)).build(page)
+    return buffer.getvalue()
+
 
 @router.get("/export")
 def export_report(
@@ -237,28 +308,13 @@ def export_report(
     else:
         rows = [get_queue_statistics(date_from, date_to, service_id)]
 
-    output = io.StringIO()
-    
-    if rows:
-        writer = csv.DictWriter(
-            output,
-            fieldnames=list(rows[0].keys())
-        )
-        writer.writeheader()
-
-        for row in rows:
-            writer.writerow({
-                key: value.isoformat() if hasattr(value, "isoformat") else value
-                for key, value in row.items()
-            })
-
-    output.seek(0)
+    pdf = build_pdf(report_type, rows, date_from, date_to, service_id)
 
     return StreamingResponse(
-        iter([output.getvalue()]),
-        media_type="text/csv",
+        iter([pdf]),
+        media_type="application/pdf",
         headers={
             "Content-Disposition":
-                f"attachment; filename={report_type}_report.csv"
+                f"attachment; filename={report_type}_report.pdf"
         }
     )

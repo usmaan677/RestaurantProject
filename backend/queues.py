@@ -28,6 +28,11 @@ class AdminQueueAction(BaseModel):
     email: EmailStr
 
 
+class AdminCustomerAction(BaseModel):
+    email: EmailStr  # the admin doing the action
+    customer_email: EmailStr  # the person in the queue to serve or remove
+
+
 # ---------- 2. DATA (MySQL database) ----------
 
 # Waiting people are served by priority (5 first), then by who joined first (smaller id).
@@ -311,6 +316,16 @@ def serve_next(service_id: int):
     return finish_queue_entry(service_id, "served")
 
 
+def serve_customer(service_id: int, customer_email: str):
+    # Serves one specific person, even if they are not first in line.
+    return finish_queue_entry(service_id, "served", customer_email)
+
+
+def remove_customer(service_id: int, customer_email: str):
+    # Takes one specific person out of the queue without serving them.
+    return finish_queue_entry(service_id, "canceled", customer_email)
+
+
 def create_queue_record(service_id: int):
     with database.connection_scope() as connection:
         with connection.cursor() as cursor:
@@ -534,6 +549,44 @@ def serve_next_route(service_id: int, action: AdminQueueAction):
 
     history.add_history_entry(entry["email"], service_id, service["name"], "Served")
     notify_close_users(service_id)
+    return entry
+
+
+@router.post("/{service_id}/serve")
+def serve_customer_route(service_id: int, action: AdminCustomerAction):
+    if not auth.is_admin(str(action.email)):
+        raise HTTPException(status_code=403, detail="Administrator access required")
+
+    service = services.get_service(service_id)
+    if service is None:
+        raise HTTPException(status_code=404, detail="Service not found")
+
+    entry = serve_customer(service_id, str(action.customer_email))
+    if entry is None:
+        raise HTTPException(status_code=404, detail="User not in queue for this service")
+
+    history.add_history_entry(entry["email"], service_id, service["name"], "Served")
+    notify_close_users(service_id)  # everyone behind them moved up
+    return entry
+
+
+@router.post("/{service_id}/remove")
+def remove_customer_route(service_id: int, action: AdminCustomerAction):
+    if not auth.is_admin(str(action.email)):
+        raise HTTPException(status_code=403, detail="Administrator access required")
+
+    service = services.get_service(service_id)
+    if service is None:
+        raise HTTPException(status_code=404, detail="Service not found")
+
+    entry = remove_customer(service_id, str(action.customer_email))
+    if entry is None:
+        raise HTTPException(status_code=404, detail="User not in queue for this service")
+
+    # The history table only allows 'Joined Queue', 'Left Queue' or 'Served',
+    # so a removal is saved as 'Left Queue'.
+    history.add_history_entry(entry["email"], service_id, service["name"], "Left Queue")
+    notify_close_users(service_id)  # everyone behind them moved up
     return entry
 
 

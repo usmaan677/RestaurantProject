@@ -227,6 +227,60 @@ function AdminQueue() {
     }
   }
 
+  // Serves or removes one specific person in the queue.
+  // action is either "serve" or "remove" (the end of the backend URL).
+  async function updatePerson(person, action) {
+    if (action === "remove") {
+      const sure = window.confirm(`Remove ${person.email} from the queue?`);
+      if (!sure) return;
+    }
+
+    setServing(true);
+    setError("");
+    setNotice("");
+
+    try {
+      const response = await fetch(
+        `/api/queues/${selectedServiceId}/${action}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: adminEmail,
+            customer_email: person.email,
+          }),
+        },
+      );
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.detail || "Could not update the queue.");
+      }
+
+      if (action === "serve") {
+        setNotice(`${person.email} is being served.`);
+      } else {
+        setNotice(`${person.email} was removed from the queue.`);
+      }
+
+      // Load the queue again so the list and positions are up to date.
+      const queueResponse = await fetch(
+        `/api/queues/${selectedServiceId}/admin?email=${encodeURIComponent(adminEmail)}`,
+      );
+      const updatedQueue = await queueResponse.json();
+
+      if (!queueResponse.ok) {
+        throw new Error(updatedQueue.detail || "Could not refresh the queue.");
+      }
+
+      setQueue(updatedQueue);
+    } catch (err) {
+      setError(err.message || "Could not connect to the backend.");
+    } finally {
+      setServing(false);
+    }
+  }
+
   async function serveNext() {
     if (!selectedServiceId || !adminEmail || queue.length === 0) return;
 
@@ -416,6 +470,24 @@ function AdminQueue() {
                           {person.estimated_wait} minutes (
                           {waitBasisText(person.estimated_wait_basis)})
                         </p>
+                      </div>
+                      <div className="flex shrink-0 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => updatePerson(person, "serve")}
+                          disabled={serving}
+                          className="rounded-md bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                        >
+                          Serve
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updatePerson(person, "remove")}
+                          disabled={serving}
+                          className="rounded-md border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:text-slate-400"
+                        >
+                          Remove
+                        </button>
                       </div>
                     </li>
                   ))}
