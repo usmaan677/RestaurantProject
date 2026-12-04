@@ -52,6 +52,16 @@ function QueueStatus() {
     return service ? service.name : 'Unknown service'
   }
 
+  // The backend tells us how it worked out the wait time:
+  // "historical" = from how fast recent customers were served
+  // "configured" = from the service's set time per person (not enough history yet)
+  function waitBasisText(basis) {
+    if (basis === 'historical') {
+      return 'Based on recent queue activity.'
+    }
+    return "Based on the service's expected time per person."
+  }
+
   if (!user) {
     return (
       <div className="max-w-md mx-auto text-center">
@@ -95,7 +105,10 @@ function QueueStatus() {
         <div key={queue.service_id} className="mt-6 rounded border border-slate-200 bg-white p-4">
           <p className="text-lg font-medium text-slate-800">{serviceName(queue.service_id)}</p>
           <p className="mt-2 text-slate-600">Position in queue: #{queue.position}</p>
-          <p className="text-slate-600">Estimated wait: {queue.estimated_wait} minutes</p>
+          <p className="text-slate-600">Estimated wait: about {queue.estimated_wait} minutes</p>
+          <p className="text-sm text-slate-500">
+            {waitBasisText(queue.estimated_wait_basis)} This is an estimate, so the real wait may be different.
+          </p>
 
           <button
             onClick={() => handleLeave(queue.service_id)}

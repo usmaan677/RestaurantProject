@@ -47,6 +47,16 @@ function Dashboard() {
     return service ? service.name : 'Unknown service'
   }
 
+  // The backend tells us how it worked out the wait time:
+  // "historical" = from how fast recent customers were served
+  // "configured" = from the service's set time per person (not enough history yet)
+  function waitBasisText(basis) {
+    if (basis === 'historical') {
+      return 'based on recent queue activity'
+    }
+    return "based on the service's expected time per person"
+  }
+
   if (!user) {
     return (
       <div>
@@ -78,9 +88,12 @@ function Dashboard() {
         {myQueues.map((queue) => (
           <p key={queue.service_id} className="mt-1 text-slate-600">
             You are in line for <span className="font-medium">{serviceName(queue.service_id)}</span> position #
-            {queue.position}, about {queue.estimated_wait} minutes.
+            {queue.position}, about {queue.estimated_wait} minutes ({waitBasisText(queue.estimated_wait_basis)}).
           </p>
         ))}
+        {myQueues.length > 0 && (
+          <p className="mt-1 text-sm text-slate-500">Wait times are estimates and may change.</p>
+        )}
         <Link to="/queue-status" className="mt-2 inline-block text-blue-600 hover:underline">
           View queue status
         </Link>
