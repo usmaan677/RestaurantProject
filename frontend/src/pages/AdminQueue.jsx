@@ -21,6 +21,16 @@ async function getActiveQueue(serviceId) {
   return data;
 }
 
+// The backend tells us how it worked out each wait time:
+// "historical" = from how fast customers were really served recently,
+// anything else = from the service's expected time per person (the fallback).
+function waitBasisText(basis) {
+  if (basis === "historical") {
+    return "based on recent queue activity";
+  }
+  return "based on the service's expected time";
+}
+
 function AdminQueue() {
   const adminEmail = JSON.parse(localStorage.getItem("user") || "null")?.email;
   const [services, setServices] = useState([]);
@@ -402,8 +412,9 @@ function AdminQueue() {
                           {person.email}
                         </span>
                         <p className="ml-7 mt-1 text-sm text-slate-500">
-                          Priority {person.priority} · estimated wait{" "}
-                          {person.estimated_wait} minutes
+                          Priority {person.priority} · estimated wait about{" "}
+                          {person.estimated_wait} minutes (
+                          {waitBasisText(person.estimated_wait_basis)})
                         </p>
                       </div>
                     </li>

@@ -104,6 +104,41 @@ being changed by someone else).
 4. Run the backend test suite and the frontend build, and report any failures
    without masking them.
 
+## Completed: Teammate 2 part
+
+- `frontend/src/pages/AdminQueue.jsx`: each person in the admin queue list now
+  shows where their wait came from, for example "estimated wait about 10
+  minutes (based on recent queue activity)". A small `waitBasisText` function
+  turns `estimated_wait_basis` into that text, the same way the customer pages
+  do. The serve-next workflow is unchanged.
+- `backend/tests/test_queues.py`: two new tests use fake history (customers
+  served 5 minutes apart) to check that the admin queue switches to
+  `historical`, and that priority order, wait times and the customer's own
+  status all agree.
+- Results: backend tests **148 passed**, backend coverage **86%** (excluding
+  test files), frontend build passes.
+
+### Demo script (smart wait estimate)
+
+Do this on a service where fewer than 3 customers have been served. You can
+check by looking at the admin queue: it will say "based on the service's
+expected time".
+
+1. **Show the fallback.** Log in as a customer and join the queue. The Queue
+   Status page says the wait is based on the service's expected time per person.
+2. **Build some history.** Log in as the admin, open the Admin Queue for that
+   service and click serve next. Have a customer rejoin, then serve again. Do
+   this until **3 customers have been served**. Do it all within a few minutes:
+   the estimate uses the gaps between serves, so a long break (for example,
+   overnight) would make the estimate very large.
+3. **Show the smart estimate.** Join the queue with a customer again. The
+   customer page and the admin queue now both say the wait is based on recent
+   queue activity, and the number reflects how fast you actually served people.
+4. **Explain it.** The app looks at the gaps between recent serves, takes the
+   median (so one slow customer doesn't throw it off), and multiplies it by
+   your place in line. With too little history it falls back to the service's
+   set duration.
+
 ## Integration checklist
 
 - The customer and admin screens use the API's estimate and basis rather than

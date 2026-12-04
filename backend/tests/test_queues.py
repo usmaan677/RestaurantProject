@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import pytest
 from fastapi.testclient import TestClient
 from fake_database import use_fake_history, use_fake_notifications, use_fake_queue_entries
@@ -441,6 +443,55 @@ def test_admin_can_view_queue_in_priority_and_arrival_order():
         entry["estimated_wait_basis"] == "configured"
         for entry in response.json()
     )
+
+
+def pretend_customers_were_served_every_5_minutes(monkeypatch):
+    # Fake history: 4 customers served at 12:15, 12:10, 12:05 and 12:00 (newest first).
+    # The gap between each one is 5 minutes, so the estimate should be 5 minutes per person.
+    served_times = [
+        datetime(2026, 12, 1, 12, 15),
+        datetime(2026, 12, 1, 12, 10),
+        datetime(2026, 12, 1, 12, 5),
+        datetime(2026, 12, 1, 12, 0),
+    ]
+    monkeypatch.setattr(
+        queues,
+        "get_recent_service_completion_times",
+        lambda service_id: served_times,
+    )
+
+
+def test_admin_queue_view_uses_historical_wait_basis(monkeypatch):
+    # The service says 30 minutes per person, but history says 5 minutes.
+    service_id = create_test_service(expected_duration=30)
+    pretend_customers_were_served_every_5_minutes(monkeypatch)
+    client.post("/api/queues/join", json={"email": "alice@gmail.com", "service_id": service_id, "priority": 3})
+    client.post("/api/queues/join", json={"email": "bob@gmail.com", "service_id": service_id, "priority": 3})
+
+    response = client.get(f"/api/queues/{service_id}/admin?email=admin@queuesmart.com")
+
+    assert response.status_code == 200
+    queue = response.json()
+    # History is used instead of the 30 minute setting: 1 x 5 and 2 x 5.
+    assert [entry["estimated_wait"] for entry in queue] == [5, 10]
+    assert [entry["estimated_wait_basis"] for entry in queue] == ["historical", "historical"]
+
+
+def test_admin_queue_order_and_waits_match_with_history(monkeypatch):
+    service_id = create_test_service(expected_duration=30)
+    pretend_customers_were_served_every_5_minutes(monkeypatch)
+    client.post("/api/queues/join", json={"email": "alice@gmail.com", "service_id": service_id, "priority": 1})
+    client.post("/api/queues/join", json={"email": "bob@gmail.com", "service_id": service_id, "priority": 5})
+
+    admin_queue = client.get(f"/api/queues/{service_id}/admin?email=admin@queuesmart.com").json()
+    alice_status = client.get(f"/api/queues/{service_id}/position/alice@gmail.com").json()
+
+    # Bob has higher priority, so he is first even though Alice joined first.
+    assert [entry["email"] for entry in admin_queue] == ["bob@gmail.com", "alice@gmail.com"]
+    assert [entry["estimated_wait"] for entry in admin_queue] == [5, 10]
+    # The customer sees the same number and basis as the admin.
+    assert alice_status["estimated_wait"] == admin_queue[1]["estimated_wait"]
+    assert alice_status["estimated_wait_basis"] == "historical"
 
 
 def test_admin_queue_view_requires_admin():
