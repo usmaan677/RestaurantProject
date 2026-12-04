@@ -1,3 +1,6 @@
+from math import ceil
+from statistics import median
+
 import pymysql
 from fastapi import APIRouter, HTTPException, Path
 from pydantic import BaseModel, EmailStr, Field
@@ -36,6 +39,8 @@ SELECT_QUEUE_ENTRIES = """
     JOIN user_credentials ON user_credentials.id = queue_entries.user_id
 """
 SERVING_ORDER = "ORDER BY queue_entries.priority DESC, queue_entries.id"
+RECENT_COMPLETION_LIMIT = 21
+MIN_COMPLETIONS_FOR_HISTORY = 3
 
 
 def get_queue_for_service(service_id: int):
@@ -190,10 +195,51 @@ def get_position(service_id: int, email: str):
     return None
 
 
-def calculate_wait(service_id: int, position: int):
-    service = services.get_service(service_id)
+def get_recent_service_completion_times(service_id: int):
+    # Assignment 4 persists served queue entries and their completion timestamps;
+    # use that service-specific history instead of relying only on a fixed duration.
+    with database.connection_scope() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT queue_entries.served_at
+                FROM queue_entries
+                JOIN queues ON queues.id = queue_entries.queue_id
+                WHERE queues.service_id = %s
+                  AND queue_entries.status = 'served'
+                  AND queue_entries.served_at IS NOT NULL
+                ORDER BY queue_entries.served_at DESC
+                LIMIT %s
+                """,
+                (service_id, RECENT_COMPLETION_LIMIT),
+            )
+            return [row["served_at"] for row in cursor.fetchall()]
 
-    return position * service["expected_duration"]
+
+def estimate_service_minutes(service_id: int):
+    completion_times = get_recent_service_completion_times(service_id)
+
+    if len(completion_times) >= MIN_COMPLETIONS_FOR_HISTORY:
+        # The median reduces the effect of unusually long gaps between completions.
+        intervals = [
+            (completion_times[index] - completion_times[index + 1]).total_seconds()
+            for index in range(len(completion_times) - 1)
+        ]
+        positive_intervals = [interval for interval in intervals if interval > 0]
+
+        if positive_intervals:
+            return max(1, ceil(median(positive_intervals) / 60)), "historical"
+
+    # Keep Assignment 4's configured service duration as the fallback without enough history.
+    service = services.get_service(service_id)
+    return service["expected_duration"], "configured"
+
+
+def calculate_wait(service_id: int, position: int, service_minutes: int | None = None):
+    if service_minutes is None:
+        service_minutes, _ = estimate_service_minutes(service_id)
+
+    return position * service_minutes
 
 
 def is_user_in_queue(service_id: int, email: str) -> bool:
@@ -202,6 +248,7 @@ def is_user_in_queue(service_id: int, email: str) -> bool:
 
 def build_status(service_id: int, email: str):
     email = email.lower()
+    service_minutes, estimate_basis = estimate_service_minutes(service_id)
 
     for position, entry in enumerate(get_queue_for_service(service_id), start=1):
         if entry["email"] == email:
@@ -211,7 +258,8 @@ def build_status(service_id: int, email: str):
                 "email": entry["email"],
                 "priority": entry["priority"],
                 "position": position,
-                "estimated_wait": calculate_wait(service_id, position),
+                "estimated_wait": calculate_wait(service_id, position, service_minutes),
+                "estimated_wait_basis": estimate_basis,
             }
 
     return None
@@ -459,11 +507,13 @@ def get_admin_queue_route(service_id: int, email: EmailStr):
     if service is None:
         raise HTTPException(status_code=404, detail="Service not found")
 
+    service_minutes, estimate_basis = estimate_service_minutes(service_id)
     return [
         {
             **entry,
             "position": position,
-            "estimated_wait": calculate_wait(service_id, position),
+            "estimated_wait": calculate_wait(service_id, position, service_minutes),
+            "estimated_wait_basis": estimate_basis,
         }
         for position, entry in enumerate(get_queue_for_service(service_id), start=1)
     ]
