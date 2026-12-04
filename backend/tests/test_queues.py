@@ -549,3 +549,82 @@ def test_serving_next_from_empty_queue_returns_not_found():
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Queue is empty"
+
+
+def test_admin_can_serve_a_specific_user():
+    service_id = create_test_service()
+    client.post("/api/queues/join", json={"email": "alice@gmail.com", "service_id": service_id, "priority": 3})
+    client.post("/api/queues/join", json={"email": "bob@gmail.com", "service_id": service_id, "priority": 3})
+
+    # Bob is second in line, but the admin serves him first.
+    response = client.post(
+        f"/api/queues/{service_id}/serve",
+        json={"email": "admin@queuesmart.com", "customer_email": "bob@gmail.com"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["email"] == "bob@gmail.com"
+    # Alice is still waiting and is now the only one in the queue.
+    admin_queue = client.get(f"/api/queues/{service_id}/admin?email=admin@queuesmart.com").json()
+    assert [entry["email"] for entry in admin_queue] == ["alice@gmail.com"]
+    history_response = client.get("/api/history?email=bob@gmail.com")
+    assert history_response.json()[0]["outcome"] == "Served"
+
+
+def test_admin_can_remove_a_specific_user():
+    service_id = create_test_service()
+    client.post("/api/queues/join", json={"email": "alice@gmail.com", "service_id": service_id, "priority": 3})
+    client.post("/api/queues/join", json={"email": "bob@gmail.com", "service_id": service_id, "priority": 3})
+
+    response = client.post(
+        f"/api/queues/{service_id}/remove",
+        json={"email": "admin@queuesmart.com", "customer_email": "alice@gmail.com"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["email"] == "alice@gmail.com"
+    # Bob moves up to position 1.
+    assert client.get(f"/api/queues/{service_id}/position/bob@gmail.com").json()["position"] == 1
+    history_response = client.get("/api/history?email=alice@gmail.com")
+    assert history_response.json()[0]["outcome"] == "Left Queue"
+
+
+def test_serving_or_removing_a_user_requires_admin():
+    service_id = create_test_service()
+    client.post("/api/queues/join", json={"email": "alice@gmail.com", "service_id": service_id, "priority": 3})
+
+    for action in ["serve", "remove"]:
+        response = client.post(
+            f"/api/queues/{service_id}/{action}",
+            json={"email": "user@queuesmart.com", "customer_email": "alice@gmail.com"},
+        )
+
+        assert response.status_code == 403
+        assert response.json()["detail"] == "Administrator access required"
+
+    # Alice is still in the queue because nothing happened.
+    assert client.get(f"/api/queues/{service_id}/count").json()["count"] == 1
+
+
+def test_serving_or_removing_a_user_not_in_queue_returns_not_found():
+    service_id = create_test_service()
+
+    for action in ["serve", "remove"]:
+        response = client.post(
+            f"/api/queues/{service_id}/{action}",
+            json={"email": "admin@queuesmart.com", "customer_email": "nobody@gmail.com"},
+        )
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "User not in queue for this service"
+
+
+def test_serving_or_removing_a_user_for_missing_service_returns_not_found():
+    for action in ["serve", "remove"]:
+        response = client.post(
+            f"/api/queues/999/{action}",
+            json={"email": "admin@queuesmart.com", "customer_email": "alice@gmail.com"},
+        )
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Service not found"

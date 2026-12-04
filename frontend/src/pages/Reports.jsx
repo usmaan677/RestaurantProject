@@ -70,8 +70,8 @@ function Reports() {
     }
   }
 
-  // Downloads a selected report as a CSV file
-  async function exportCSV(reportType) {
+  // Downloads a selected report as a PDF file
+  async function exportPDF(reportType) {
     if (!email.trim()) {
       setError('Enter an administrator email address first.')
       return
@@ -94,7 +94,7 @@ function Reports() {
 
       const link = document.createElement('a')
       link.href = url
-      link.download = `${reportType}_report.csv`
+      link.download = `${reportType}_report.pdf`
       link.click()
 
       window.URL.revokeObjectURL(url)
@@ -179,10 +179,10 @@ function Reports() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-2xl font-semibold">Queue Statistics</h2>
             <button
-              onClick={() => exportCSV('statistics')}
+              onClick={() => exportPDF('statistics')}
               className="border border-slate-300 px-3 py-2 hover:bg-slate-100"
             >
-              Export CSV
+              Export PDF
             </button>
           </div>
 
@@ -214,10 +214,10 @@ function Reports() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-2xl font-semibold">Customer History</h2>
             <button
-              onClick={() => exportCSV('customers')}
+              onClick={() => exportPDF('customers')}
               className="border border-slate-300 px-3 py-2 hover:bg-slate-100"
             >
-              Export CSV
+              Export PDF
             </button>
           </div>
 
@@ -264,10 +264,10 @@ function Reports() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-2xl font-semibold">Service Activity</h2>
             <button
-              onClick={() => exportCSV('services')}
+              onClick={() => exportPDF('services')}
               className="border border-slate-300 px-3 py-2 hover:bg-slate-100"
             >
-              Export CSV
+              Export PDF
             </button>
           </div>
 

@@ -6,3 +6,4 @@ pytest-cov
 httpx
 PyMySQL
 bcrypt
+reportlab
